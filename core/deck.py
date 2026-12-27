@@ -1,21 +1,15 @@
-from core.card import Card
 from random import shuffle
 
+from core.card import RANKS, SUITS, Card
 
-RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"]  # ...Jacks, Queens, Kings, Aces
-SUITS = ["S", "H", "C", "D"]  # Spades, Hearts, Clubs, Diamonds
 
 class Deck:
     def __init__(self):
-        self.cards = self._make_deck()
-        self._shuffle()
-
-    @staticmethod
-    def _make_deck():
-        return [Card(rank=RANKS[i % 13], suit=SUITS[int(i / 13)]) for i in range(0, 52)]
-
-    def _shuffle(self):
+        self.cards = [Card(rank, suit) for suit in SUITS for rank in RANKS]
         shuffle(self.cards)
 
+    def __len__(self):
+        return len(self.cards)
+
     def draw_card(self):
-        return self.cards.pop() if self.cards else None
+        return self.cards.pop()

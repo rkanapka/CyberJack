@@ -1,19 +1,23 @@
+from dataclasses import dataclass
+
+RANKS = ("2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A")
+SUITS = ("S", "H", "C", "D")  # Spades, Hearts, Clubs, Diamonds
+
+
+@dataclass(frozen=True)
 class Card:
-    def __init__(self, rank, suit):
-        self.rank = rank
-        self.suit = suit
-        self.value = self._calculate_value()
-        self.name = self.rank + self.suit
+    rank: str
+    suit: str
 
-    def __str__(self):
-        return f"{self.rank} of {self.suit}"
+    @property
+    def name(self):
+        return self.rank + self.suit
 
-    def _calculate_value(self):
-        if self.rank in ["J", "Q", "K"]:
-            value = 10
-        elif self.rank == "A":
-            # May be adjusted to 1 based on total sum
-            value = 11
-        else:
-            value = int(self.rank)
-        return value
+    @property
+    def value(self):
+        """An ace counts as 11 here. Hand lowers it to 1 when needed."""
+        if self.rank == "A":
+            return 11
+        if self.rank in ("J", "Q", "K"):
+            return 10
+        return int(self.rank)
