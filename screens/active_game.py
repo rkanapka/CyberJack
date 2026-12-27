@@ -1,215 +1,181 @@
+from kivy.animation import Animation
+from kivy.app import App
+from kivy.clock import Clock
+from kivy.properties import BooleanProperty, NumericProperty, StringProperty
 from kivy.uix.screenmanager import Screen
-from kivy.properties import NumericProperty, StringProperty
-from kivy.uix.image import Image
-from kivy.uix.popup import Popup
-from kivy.uix.label import Label
-from kivy.uix.button import Button
-from time import sleep
-from kivy.uix.floatlayout import FloatLayout
-from kivy.uix.boxlayout import BoxLayout
-import threading
-from kivy.core.audio import SoundLoader
-from kivy.clock import mainthread
-from core.deck import Deck
-from core.player import Player
+
+from core.game import Game, Phase, Result
+from ui.widgets import CardImage
+
+CARD_WIDTH, CARD_HEIGHT = 178, 249
+DEALER_TOP, PLAYER_TOP = 78, 484
+TABLE_CENTER, HAND_WIDTH = 800, 600
+DECK_BOX = [1700, 60, CARD_WIDTH, CARD_HEIGHT]  # just outside the window
+
+DEAL_DELAY = 0.22
+DEALER_DELAY = 0.8
 
 
 class ActiveGame(Screen):
     CURRENCY = "€$"
 
-    deck = Deck()
+    phase = StringProperty(Phase.BETTING.value)
+    busy = BooleanProperty(False)  # cards are moving, so buttons are off
+    balance = NumericProperty(0)
+    bet = NumericProperty(0)
+    player_total = StringProperty("")
+    dealer_total = StringProperty("")
+    message = StringProperty("")
+    next_text = StringProperty("Next round")
+    can_double = BooleanProperty(False)
 
-    player = Player()
-    player_hand_value = NumericProperty(0)
-    player_balance = NumericProperty(player.balance)
-    player_bet = NumericProperty(player.bet_amount)
-    player_card_box = None
+    def __init__(self, **kwargs):
+        self.game = Game()
+        self.player_cards = []
+        self.dealer_cards = []
+        super().__init__(**kwargs)
+        self._refresh()
 
-    opponent = Player()
-    opponent_hand_value = NumericProperty(0)
-    opponent_card_box = None
+    # --- buttons ---
 
-    status_text = ""  # winning/losing message
-    current = ""  # current window
-    chip_btn_text = StringProperty('')
+    def place_bet(self, amount):
+        if self.game.place_bet(amount):
+            self._sound("chip")
+            self._refresh()
 
+    def clear_bet(self):
+        if self.game.clear_bet():
+            self._sound("chip")
+            self._refresh()
 
-    def betting(self, instance):  # the on_press chips function
-        self.chip_btn_text = instance.text  # save the button's text
-        if self.chip_btn_text == "twenty":
-            self.player.bet(20)
-        elif self.chip_btn_text == "fifty":
-            self.player.bet(50)
-        elif self.chip_btn_text == "hundred":
-            self.player.bet(100)
+    def deal(self):
+        old_deck = self.game.deck
+        if self.busy or not self.game.deal():
+            return
+        if self.game.deck is not old_deck:
+            self._sound("shuffle")
+        self.busy = True
+        self._refresh()
+        player, dealer = self.game.player.cards, self.game.dealer.cards
+        steps = [
+            lambda: self._show_player_card(player[0]),
+            lambda: self._show_dealer_card(dealer[0]),
+            lambda: self._show_player_card(player[1]),
+            lambda: self._show_dealer_card(None),
+            self._after_move,
+        ]
+        for i, step in enumerate(steps):
+            Clock.schedule_once(lambda _, step=step: step(), i * DEAL_DELAY)
 
-        self.player_balance = self.player.balance
-        self.player_bet = self.player.bet_amount
+    def hit(self):
+        self._player_move(self.game.hit)
 
-        SoundLoader.load("sounds/chips.mp3").play()
+    def double(self):
+        self._player_move(self.game.double)
 
-        self.ids.deal_btn.disabled = False  # DEAL button is enabled
+    def stand(self):
+        if not self.busy and self.game.stand():
+            self._after_move()
 
-    def enable_hit(self):  # If any of chips is clicked - we enable hit button
-        if self.player.bet_amount != 0:
-            self.ids.hit_btn.disabled = False
+    def next_round(self):
+        if self.busy or not self.game.next_round():
+            return
+        for card in self.player_cards + self.dealer_cards:
+            Animation.cancel_all(card)
+            self.ids.stage.remove_widget(card)
+        self.player_cards, self.dealer_cards = [], []
+        self.player_total = self.dealer_total = self.message = ""
+        self._refresh()
 
-    @mainthread
-    def popup(self, text):
-        sleep(1)
-        fl = FloatLayout()
-        fl.add_widget(Label(text=text, pos_hint={'x': 0, 'center_y': 0.95}))
-        popup = Popup(title="", separator_height=0, title_size=10, content=fl,
-                      size_hint=(None, None), size=(300, 100),
-                      auto_dismiss=False, pos_hint={'x': 0.3, 'center_y': 0.48})
-        but = Button(
-            text="Go on",
-            pos_hint={'x': 0.12, 'center_y': 0.48},
-            size_hint=(0.8, 0.2)
-        )
-        but.bind(on_press=lambda x: self.reset(popup))
-        fl.add_widget(but)
-        popup.open()
+    # --- flow of a round ---
 
-    def deal_cards(self, *args):
-        if len(self.deck.cards) < 15:  # if there are less than 14 cards in deck, reshuffle deck
-            self.deck = Deck()
+    def _player_move(self, move):
+        if self.busy or not move():
+            return
+        self._show_player_card(self.game.player.cards[-1])
+        self._after_move()
 
-        SoundLoader.load("sounds/deal_cards.wav").play()
-        self.player.hand.add_card(self.deck.draw_card())
-        self.player.hand.add_card(self.deck.draw_card())
-        my_cards_box_widget = self.load_card_images()
-        if my_cards_box_widget is not None:
-            self.add_widget(my_cards_box_widget)
+    def _after_move(self):
+        """Give the turn back to the player, or play the round to its end."""
+        self.busy = self.game.phase is not Phase.PLAYER
+        self._refresh()
+        if self.busy:
+            Clock.schedule_once(self._reveal_dealer_card, DEALER_DELAY / 2)
 
-        self.opponent.hand.add_card(self.deck.draw_card())
-        self.opponent.hand.add_card(self.deck.draw_card())
+    def _reveal_dealer_card(self, _):
+        self._sound("card")
+        self.dealer_cards[1].card_name = self.game.dealer.cards[1].name
+        self._update_dealer_total()
+        Clock.schedule_once(self._dealer_step, DEALER_DELAY)
 
-        opponent_cards_box_widget = self.load_card_images(is_opponent=True)
-        if opponent_cards_box_widget is not None:
-            self.add_widget(opponent_cards_box_widget)
-
-        self.ids.hit_btn.disabled = False  # enable HIT button
-        self.ids.stand_btn.disabled = False  # enable STAND button
-        self.ids.deal_btn.disabled = True  # disable DEAL button
-        self.ids.twenty.disabled = True  # disable 20 chip button
-        self.ids.fifty.disabled = True  # disable 50 chip button
-        self.ids.hundred.disabled = True  # disable 100 chip button
-
-        self.player_hand_value = self.player.hand.value
-        self.opponent_hand_value = self.opponent.hand.value
-
-    def load_card_images(self, is_opponent=False):
-        if is_opponent:
-            cards_in_hand = self.opponent.hand.cards
-            self.opponent_card_box, is_cards_box_reused = self.get_or_create_card_box(
-                self.opponent_card_box, center_x=0.8, top=0.65, cards_in_hand=cards_in_hand
-            )
-            cards_box = self.opponent_card_box
+    def _dealer_step(self, _):
+        if self.game.dealer_step():
+            self._show_dealer_card(self.game.dealer.cards[-1])
+            Clock.schedule_once(self._dealer_step, DEALER_DELAY)
         else:
-            cards_in_hand = self.player.hand.cards
-            self.player_card_box, is_cards_box_reused = self.get_or_create_card_box(
-                self.player_card_box, center_x=0.5, top=0.45, cards_in_hand=cards_in_hand
-            )
-            cards_box = self.player_card_box
+            self._show_result()
 
-        for card in cards_in_hand:
-            cards_box.add_widget(
-                Image(
-                    source=f"images/cards/{card.name}.jpg",
-                    size_hint_x=None,
-                    width=100
-                )
-            )
-        if is_cards_box_reused:
-            return None
-        return cards_box
+    def _show_result(self):
+        game = self.game
+        won = f"+{game.payout - game.bet} {self.CURRENCY}"
+        lost = f"-{game.bet} {self.CURRENCY}"
+        self.message = {
+            Result.BLACKJACK: f"Blackjack!  {won}",
+            Result.WIN: f"You win  {won}",
+            Result.PUSH: "Tie. You get your bet back",
+            Result.LOSE: f"You lose  {lost}",
+            Result.BUST: f"Over 21  {lost}",
+        }[game.result]
+        self.next_text = "Next round"
+        if game.is_broke:
+            self.message = f"Out of money  {lost}"
+            self.next_text = "Start again"
+        self.busy = False
+        self._refresh()
+
+    # --- drawing ---
+
+    def _refresh(self):
+        self.phase = self.game.phase.value
+        self.bet = self.game.bet
+        self.can_double = self.game.can_double
+        # The payout is already in game.balance. Hide it until the result shows.
+        self.balance = self.game.balance - (self.game.payout if self.busy else 0)
+
+    def _show_player_card(self, card):
+        self._add_card(self.player_cards, card.name, PLAYER_TOP)
+        shown = self.game.player.cards[: len(self.player_cards)]
+        self.player_total = str(type(self.game.player)(shown).value)
+
+    def _show_dealer_card(self, card):
+        """Show a dealer card. None means face down."""
+        self._add_card(self.dealer_cards, card.name if card else "BACK", DEALER_TOP)
+        self._update_dealer_total()
+
+    def _update_dealer_total(self):
+        cards = self.game.dealer.cards[: len(self.dealer_cards)]
+        if len(self.dealer_cards) > 1 and self.dealer_cards[1].card_name == "BACK":
+            cards = cards[:1]
+        self.dealer_total = str(type(self.game.dealer)(cards).value)
+
+    def _add_card(self, row, name, top):
+        self._sound("card")
+        image = CardImage(card_name=name, box=DECK_BOX)
+        row.append(image)
+        self.ids.stage.add_widget(image)
+
+        step = CARD_WIDTH + 16
+        if len(row) > 1:
+            step = min(step, (HAND_WIDTH - CARD_WIDTH) / (len(row) - 1))
+        left = TABLE_CENTER - (step * (len(row) - 1) + CARD_WIDTH) / 2
+        for i, card in enumerate(row):
+            Animation.cancel_all(card)
+            Animation(
+                box=[left + i * step, top, CARD_WIDTH, CARD_HEIGHT],
+                duration=0.3,
+                transition="out_cubic",
+            ).start(card)
 
     @staticmethod
-    def get_or_create_card_box(existing_box, center_x, top, cards_in_hand):
-        if existing_box:
-            return existing_box, True
-        spacing = 5
-        return BoxLayout(
-            size_hint=(None, 0.2),
-            pos_hint={'center_x': center_x, 'top': top},
-            width=len(cards_in_hand) * 100 + (len(cards_in_hand) - 1) * spacing,
-            spacing=spacing
-        ), False
-
-    def hit_card(self):
-        SoundLoader.load("sounds/deal_card.wav").play()
-        drawn_card = self.deck.draw_card()
-        self.player.hand.add_card(drawn_card)
-
-        self.player_card_box.add_widget(
-            Image(
-                source=f"images/cards/{drawn_card.name}.jpg",
-                size_hint_x=None,
-                width=100
-            )
-        )
-        self.player_hand_value = self.player.hand.value
-
-        if self.player.hand.value >= 21:
-            threading.Thread(target=self.check_who_won).start()
-        elif self.player.hand.value > self.opponent.hand.value > 16:
-            threading.Thread(target=self.stand).start()
-
-    @mainthread
-    def stand(self):
-        while self.opponent.hand.value < 17:
-            if self.opponent.hand.value > self.player.hand.value:
-                break
-            SoundLoader.load("sounds/deal_card.wav").play()
-            drawn_card = self.deck.draw_card()
-            self.opponent.hand.add_card(drawn_card)
-            self.opponent_card_box.add_widget(
-                Image(
-                    source=f"images/cards/{drawn_card.name}.jpg",
-                    size_hint_x=None,
-                    width=100
-                )
-            )
-            self.opponent_hand_value = self.opponent.hand.value
-            sleep(1)
-
-        if self.player.hand.value < self.opponent.hand.value < 22:
-            self.status_text = "You LOST " + str(self.player.bet_amount) + f" {self.CURRENCY}!"
-        else:
-            self.status_text = "You WON " + str(self.player.bet_amount * 2) + f" {self.CURRENCY}!"
-            self.player.balance += self.player.bet_amount * 2
-
-        self.player_balance = self.player.balance
-        self.popup(self.status_text)
-
-    def standing(self):
-        threading.Thread(target=self.stand).start()
-
-    def check_who_won(self):
-        if self.player.hand.check_for_blackjack():
-            self.status_text = "You WON " + str(self.player.bet_amount * 2) + f" {self.CURRENCY}!"
-            self.player.balance += self.player.bet_amount * 2
-        elif self.player.hand.is_busted():
-            self.status_text = "You LOST " + str(self.player.bet_amount) + f" {self.CURRENCY}!"
-
-        self.player_balance = self.player.balance
-        self.popup(self.status_text)
-
-    def reset(self, popup):  # function called in popup function
-        popup.dismiss()
-        for card_box in [self.player_card_box, self.opponent_card_box]:
-            card_box.clear_widgets()
-
-        self.player.empty_hand()
-        self.player_hand_value = self.player.hand.value
-        self.player_bet = self.player.bet_amount
-
-        self.opponent.empty_hand()
-        self.opponent_hand_value = self. opponent.hand.value
-
-        self.ids.twenty.disabled = False  # enable 20 chip button
-        self.ids.fifty.disabled = False  # enable 50 chip button
-        self.ids.hundred.disabled = False  # enable 100 chip button
-        self.ids.hit_btn.disabled = True  # disable HIT button
-        self.ids.stand_btn.disabled = True  # disable STAND button
+    def _sound(name):
+        App.get_running_app().audio.play(name)

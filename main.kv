@@ -1,139 +1,213 @@
-#:import rgba kivy.utils.get_color_from_hex
+#:import hex kivy.utils.get_color_from_hex
+#:set FONT "fonts/Marcellus.ttf"
+#:set INK hex("#130A1E")
+#:set CREAM hex("#F3E6D2")
+#:set LILAC hex("#CDB9D8")
+#:set GOLD hex("#F6C04A")
+#:set PINK hex("#B3246E")
+#:set DARK_TEXT hex("#24102F")
 
-<Button>:
-    font_size: 15
-    size_hint: 0.1, 0.05
-    background_color: rgba("#58B587")
+<StageLabel>:
+    font_name: FONT
+    color: CREAM
 
-<MainMenu>
-    AnchorLayout:
-        Video:
-            options: {'eos': 'loop'}
-            state: 'play'
-            source: 'images/menu_background.mp4'
+<Panel>:
+    fill: INK
+    canvas.before:
+        Color:
+            rgba: self.fill
+        Mesh:
+            mode: "triangle_fan"
+            vertices: self.mesh
+            indices: range(6)
+        Color:
+            rgba: self.outline
+        Line:
+            points: self.corners
+            close: True
+            width: max(1, 1.4 * self.unit)
 
-    FloatLayout:
+<StageButton>:
+    font_size: 34 * self.unit
+    disabled_color: self.color
+    opacity: 0.35 if self.disabled else (0.75 if self.state == "down" else 1)
 
-        Button:
+<StageImage>:
+    fit_mode: "contain"
+    mipmap: True
+    canvas.before:
+        PushMatrix
+        Rotate:
+            angle: self.angle
+            origin: self.center
+    canvas.after:
+        PopMatrix
+
+<Chip>:
+    source: "images/chips/%d.png" % self.amount if self.amount else ""
+    opacity: 0.35 if self.disabled else (0.75 if self.state == "down" else 1)
+
+<CardImage>:
+    source: "images/cards/%s.png" % self.card_name
+
+<Caption@StageLabel>:
+    font_size: 24 * self.unit
+    color: LILAC
+    text_size: self.size
+    halign: "left"
+    valign: "middle"
+
+<Amount@StageLabel>:
+    font_size: (48 if len(self.text) < 7 else 40 if len(self.text) < 8 else 34) * self.unit
+    color: GOLD
+    text_size: self.size
+    halign: "left"
+    valign: "middle"
+
+<Table@Image>:
+    source: "images/table.jpg"
+    fit_mode: "cover"
+
+<MainMenu>:
+    Table:
+    Stage:
+        StageImage:
+            source: "images/cards/QS.png"
+            box: 528, 96, 230, 322
+            angle: 12
+        StageImage:
+            source: "images/cards/KD.png"
+            box: 842, 96, 230, 322
+            angle: -12
+        StageImage:
+            source: "images/cards/BACK.png"
+            box: 685, 70, 230, 322
+        Panel:
+            box: 500, 456, 600, 150
+            cut: 26
+            text: "CyberJack"
+            font_size: 104 * self.unit
+        StageButton:
+            box: 680, 650, 240, 84
             text: "Play"
-            pos_hint: {"x": 0.45, "top":0.52}
-            font_size: 18
-            size_hint: 0.15, 0.05
-            background_color: 1, .3, .4, .85
-            on_release:
-                app.root.current = "playing"
-                root.main_menu_sound.stop()
-                root.active_game_sound.play()
+            fill: GOLD
+            color: DARK_TEXT
+            on_release: app.open_screen("game")
 
-<ActiveGame>
+<ActiveGame>:
+    Table:
+    Stage:
+        id: stage
 
-    FloatLayout:
+        StageLabel:
+            box: 60, 36, 260, 60
+            text: "CyberJack"
+            font_size: 50 * self.unit
+            text_size: self.size
+            halign: "left"
+        StageButton:
+            box: 1420, 36, 120, 54
+            cut: 12
+            text: "Menu"
+            font_size: 26 * self.unit
+            outline: LILAC
+            on_release: app.open_screen("menu")
 
-        canvas.before:
-            Rectangle:
-                pos: self.pos
-                size: self.size
-                source: 'images/background.png'
+        Panel:
+            box: 60, 316, 230, 150
+        Caption:
+            box: 84, 330, 190, 40
+            text: "Your bet"
+        Amount:
+            box: 84, 376, 200, 70
+            text: "%d %s" % (root.bet, root.CURRENCY)
+        Panel:
+            box: 1310, 316, 230, 150
+        Caption:
+            box: 1334, 330, 190, 40
+            text: "Your money"
+        Amount:
+            box: 1334, 376, 200, 70
+            text: "%d %s" % (root.balance, root.CURRENCY)
 
-        Image:
-            source: 'images/dealer.png'
-            size_hint: 0.3, 0.5
-            pos_hint: {"center_x": 0.25, "center_y":0.72}
-        Image:
-            source: 'images/chips/stack1.png'
-            size_hint: 0.1, 0.1
-            pos_hint: {"center_x": 0.42, "center_y":0.8}
-        Image:
-            source: 'images/chips/stack2.png'
-            size_hint: 0.1, 0.1
-            pos_hint: {"center_x": 0.51, "center_y":0.8}
-        Image:
-            source: 'images/chips/stack3.png'
-            size_hint: 0.1, 0.1
-            pos_hint: {"center_x": 0.60, "center_y":0.8}
-        Image:
-            source: 'images/deck.png'
-            size_hint: 0.2, 0.2
-            pos_hint: {"center_x": 0.67, "center_y":0.72}
-        Label:
-            text: "Dealer"
-            font_size: 20
-            pos_hint: {"center_x": 0.51, "center_y":0.9}
-        Button:
-            id: deal_btn
+        Panel:
+            box: 1130, 150, 114, 104
+            opacity: 1 if root.dealer_total else 0
+            text: "[size=%d][color=#CDB9D8]Dealer[/color][/size]\n%s" % (22 * self.unit, root.dealer_total)
+            markup: True
+            halign: "center"
+            color: GOLD
+            font_size: 44 * self.unit
+        Panel:
+            box: 1130, 556, 114, 104
+            opacity: 1 if root.player_total else 0
+            text: "[size=%d][color=#CDB9D8]You[/color][/size]\n%s" % (22 * self.unit, root.player_total)
+            markup: True
+            halign: "center"
+            color: GOLD
+            font_size: 44 * self.unit
+
+        Panel:
+            box: 480, 360, 640, 92
+            text: root.message or "Place your bet"
+            opacity: 1 if root.message or root.phase == "betting" else 0
+            font_size: 40 * self.unit
+            color: GOLD if root.message else CREAM
+            outline: GOLD if root.message else (0, 0, 0, 0)
+
+        Chip:
+            amount: 20
+            box: 57, 735, 110, 110
+            disabled: root.phase != "betting" or root.balance < 20 or root.bet + 20 > 300
+            on_press: root.place_bet(20)
+        Chip:
+            amount: 50
+            box: 175, 735, 110, 110
+            disabled: root.phase != "betting" or root.balance < 50 or root.bet + 50 > 300
+            on_press: root.place_bet(50)
+        Chip:
+            amount: 100
+            box: 293, 735, 110, 110
+            disabled: root.phase != "betting" or root.balance < 100 or root.bet + 100 > 300
+            on_press: root.place_bet(100)
+
+        StageButton:
+            box: (610 if root.phase == "betting" else 3000), 780, 180, 74
             text: "Deal"
-            disabled: True
-            pos_hint: {"x": 0.35, "top":0.175}
-            on_press: root.deal_cards();
-        Button:
-            id: hit_btn
+            fill: GOLD
+            color: DARK_TEXT
+            disabled: not root.bet
+            on_release: root.deal()
+        StageButton:
+            box: (810 if root.phase == "betting" else 3000), 780, 180, 74
+            text: "Clear"
+            outline: CREAM
+            disabled: not root.bet
+            on_release: root.clear_bet()
+
+        StageButton:
+            box: (510 if root.phase == "player" or (root.busy and root.phase != "betting") else 3000), 780, 180, 74
             text: "Hit"
-            pos_hint: {"x": 0.45, "top":0.175}
-            disabled: True
-            on_press: root.hit_card();
-        Button:
-            id: stand_btn
+            fill: GOLD
+            color: DARK_TEXT
+            disabled: root.busy or root.phase != "player"
+            on_release: root.hit()
+        StageButton:
+            box: (710 if root.phase == "player" or (root.busy and root.phase != "betting") else 3000), 780, 180, 74
             text: "Stand"
-            pos_hint: {"x": 0.55, "top":0.175}
-            disabled: True
-            on_press: root.standing();
+            fill: PINK
+            disabled: root.busy or root.phase != "player"
+            on_release: root.stand()
+        StageButton:
+            box: (910 if root.phase == "player" or (root.busy and root.phase != "betting") else 3000), 780, 180, 74
+            text: "Double"
+            outline: CREAM
+            disabled: root.busy or not root.can_double
+            on_release: root.double()
 
-        Button:
-            id: double_btn
-            text: "Double" if double_btn.state == "normal" else "Down"
-            pos_hint: {"x": 0.65, "top":0.175}
-            disabled: True
-        ImageButton:
-            id: twenty
-            source: 'images/chips/1.png'
-            size_hint: 0.1, 0.1
-            text: "twenty"
-            pos_hint: {"center_x": 0.07, "center_y":0.15}
-            on_press: root.betting(self);
-        ImageButton:
-            id: fifty
-            text: "fifty"
-            source: 'images/chips/2.png'
-            size_hint: 0.1, 0.1
-            pos_hint: {"center_x": 0.16, "center_y":0.15}
-            on_press: root.betting(self);
-        ImageButton:
-            id: hundred
-            text: "hundred"
-            source: 'images/chips/3.png'
-            size_hint: 0.1, 0.1
-            pos_hint: {"center_x": 0.25, "center_y":0.15}
-            on_press: root.betting(self);
-        Label:
-            text: "Betting"
-            size_hint: 0.3, 0.1
-            pos_hint: {"center_x": 0.16, "center_y":0.22}
-        Label:
-            text: "Your bet:"
-            size_hint: 0.3, 0.1
-            pos_hint: {"center_x": 0.07, "center_y":0.07}
-        Label:
-            text: "Your money:"
-            size_hint: 0.3, 0.1
-            pos_hint: {"center_x": 0.085, "center_y":0.03}
-        Label:
-            pos_hint: {"center_x": 0.16, "center_y":0.07}
-            font_size: 20
-            size_hint: 0.3, 0.1
-            text: str(root.player_bet) + " " + root.CURRENCY
-        Label:
-            pos_hint: {"center_x": 0.19, "center_y":0.03}
-            font_size: 20
-            size_hint: 0.3, 0.1
-            text: str(root.player_balance) + " " + root.CURRENCY
-
-        Label:
-            font_size: 25
-            size_hint: 0.3, 0.1
-            text: "Sum of hand: " + str(root.player_hand_value)
-            pos_hint: {"center_x": 0.5, "center_y":0.22}
-        Label:
-            font_size: 25
-            size_hint: 0.3, 0.1
-            text: "Sum of hand: " + str(root.opponent_hand_value)
-            pos_hint: {"center_x": 0.8, "center_y":0.42}
+        StageButton:
+            box: (680 if root.phase == "done" and not root.busy else 3000), 780, 240, 74
+            text: root.next_text
+            fill: GOLD
+            color: DARK_TEXT
+            on_release: root.next_round()
