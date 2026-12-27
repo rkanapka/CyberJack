@@ -1,43 +1,41 @@
 # CyberJack
 
-CyberJack is a game created using Cross-Platform Kiwi Python Framework<br/>
-Inspired by a 2020 action role-playing game Cyberpunk 2077 developed by CD Project Red.
+A blackjack game made with Python and [Kivy](https://kivy.org).<br/>
+Inspired by Cyberpunk 2077, a 2020 game by CD Projekt Red.
 
-## Project prerequisites
-- Git installed on your system.
-- Python 3.12.3 (install instruction bellow)
+![Game](docs/round.jpg)
 
-## Project setup
-### 1. Clone the Repository
+## Run it
+
+Tested with Python 3.13.
+
 ```bash
 git clone git@github.com:rkanapka/CyberJack.git
 cd CyberJack
-```
-
-### 2. Install python 3.12 (if you don't have)
-```bash
-sudo add-apt-repository ppa:deadsnakes/ppa
-sudo apt install python3.12
-sudo apt install python3.12-dev
-sudo apt install python3.12-venv
-```
-
-### 3. Set Up a Virtual Environment
-```bash
-python3.12 -m ensurepip --upgrade
-python3.12 -m pip install --upgrade pip
-python3.12 -m venv .venv
-```
-### 4. Install requirements
-```bash
+python3 -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-```
-### 5. Run game
-```bash
 python main.py
 ```
 
+## Rules
 
-![Menu](https://i.imgur.com/Ii69A6A.jpg)
-![Gameplay](https://i.imgur.com/IRr637y.jpg)
-![Lose](https://i.imgur.com/UtQ6Kh7.png)
+- You start with 1000 €$. The limit is 300 €$ per round before doubling.
+- Blackjack pays 3:2. A tie returns your bet.
+- The dealer draws until 17 or more.
+- Double: twice the bet, one more card, then the dealer plays.
+
+## Code
+
+- `core/`: the rules, with no Kivy code
+- `screens/`, `ui/`, `main.kv`: what you see and hear
+- `tests/`: tests for the rules
+- `tools/make_music.py`: builds both music loops from code
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+ruff check .
+```
+
+The art and music were made for this game. The font is Marcellus (`fonts/OFL.txt`).
