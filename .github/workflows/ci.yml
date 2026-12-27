@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t cyberjack .
+      - name: Start the game on a virtual screen
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb
+          Xvfb :99 -ac -screen 0 1280x720x24 &
+          sleep 2
+          docker run -d --name game --user "$(id -u):$(id -g)" \
+            -e DISPLAY=:99 -e SDL_AUDIODRIVER=dummy \
+            -v /tmp/.X11-unix:/tmp/.X11-unix cyberjack
+          sleep 15
+          docker logs game
+          test "$(docker inspect -f '{{.State.Running}}' game)" = true

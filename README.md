@@ -7,6 +7,31 @@ Inspired by Cyberpunk 2077, a 2020 game by CD Projekt Red.
 
 ## Run it
 
+### With Docker (Linux)
+
+You need Docker and a desktop with X11 or XWayland.
+
+```bash
+docker build -t cyberjack .
+xhost +local:
+docker run --rm \
+  --user "$(id -u):$(id -g)" \
+  -e DISPLAY \
+  -v /tmp/.X11-unix:/tmp/.X11-unix \
+  -e PULSE_SERVER=unix:/tmp/pulse \
+  -v "$XDG_RUNTIME_DIR/pulse/native:/tmp/pulse" \
+  cyberjack
+xhost -local:
+```
+
+`xhost +local:` lets local programs open windows on your screen. The last line
+turns that off again. If the game is slow, add `--device /dev/dri` to `docker run`
+to use your graphics card.
+
+On Windows and Mac, run it with Python instead.
+
+### With Python
+
 Tested with Python 3.13.
 
 ```bash
